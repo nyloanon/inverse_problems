@@ -45,17 +45,22 @@ def single_likelihood(n_trials: int, m: np.ndarray)->float:
 
     return likelihood 
 
-def likelihood_grid(n_trials: int, m: np.ndarray)-> np.ndarray:
+# Editor's note: add computation and return of the single grids, not only the joint
+def likelihood_grid(n_trials: int, m: np.ndarray)-> tuple(np.ndarray, np.ndarray):
     N: int = m.shape[1] # grid dimension
+    M: int = m.shape[0]
+
     likelihood_grid: np.ndarray = np.zeros(shape = (N, N))
-    
+    single_likelihood_grids: np.ndarray = np.zeros((M, N))
+
     for i in range(m.shape[0] - 1):
         for j in range(N):
+            single_likelihood_grids[i, j] = single_likelihood(n_trials, m = m[i, j])
             for k in range(N):
                 m_pdf = np.asarray([m[i, j], m[i + 1, k]])
                 likelihood_grid[j, k] = single_likelihood(n_trials, m = m_pdf)
 
-    return likelihood_grid
+    return likelihood_grid, single_likelihood_grids
 
 likelihood_: float = single_likelihood(n_trials = 15, m = m)
 print(f'likelihood result for exercise 2.:\n {likelihood_: .10f} \n')
@@ -67,7 +72,7 @@ m_q: np.ndarray = np.linspace(0.0, 1.0, n_points)
 m_c: np.ndarray = np.linspace(0.0, 1.0, n_points)
 m_grid = np.asarray([m_q, m_c])
 print(m_grid.shape)
-likelihood_grid_: np.ndarray = likelihood_grid(n_trials, m_grid)
+likelihood_grid_, single_likelihood_grids_ = likelihood_grid(n_trials, m_grid)
 
 
 print(f'results for exercise c) part 2:\n Sum over entire m_q x m_c grid of likelihood = {likelihood_grid_.sum()}')
@@ -105,23 +110,51 @@ plt.savefig('loglikelihood_plot')
 # a good choice for a prior would be the beta distribution as it's centered around 1/2 with alpha = 1, as there is not a lot of information on the spread.
 
 prior_: Callable = beta
-alpha_1: float = 1.0
-alpha_2: float = 2.0
+alphas: np.ndarray = [1.0, 2.0, 0.5, 10]
 
-# plot the posterior: beta distribution for alpha = beta = 1.0 and alpha = beta = 2.0 
+# plot the posterior: beta distribution for multiple alpha and beta values 
 plt.figure(figsize=(10,6))
-plt.plot(m_q, prior_.pdf(m_q, alpha_1, alpha_1), label=r'$\alpha = \beta =  1.0$')
-plt.plot(m_q, prior_.pdf(m_q, alpha_2, alpha_2), label=r'$\alpha = \beta = 2.0$')
+for alpha in alphas:
+    plt.plot(m_q, prior_.pdf(m_q, alpha, alpha), label=rf'$\alpha = \beta =  {alpha}$')
 plt.xlabel(r'$p$')
 plt.ylabel('Probability density')
 plt.legend()
-plt.title('Beta distribution prior')
+plt.title(r'Different $\beta$ distribution priors')
 plt.savefig('beta_priors.png')
 
 # e) compute and plot the posteriors for the joint parameter space (computationally a grid) and the singular posteriors 
 
-def posterior(m: np.ndarray, prior: Callable, likelihood: Callable)->tuple(np.ndarray, np.ndarray):
+def posterior(m: np.ndarray, n_trials: int, prior: Callable, alpha_: float, likelihood_grid: Callable)->tuple(np.ndarray, np.ndarray):
     posteriors: np.ndarray = np.zeros(shape=m.shape)
-    
+
     for i in range(m.shape[0]):
-        posteriors[i, :] = prior(m[i], alpha = alpha_1, beta = alpha_2) * likelihood  
+        posteriors[i, :] = prior.pdf(m[i], alpha_, alpha_) * likelihood_grid(n_trials, m)[1]
+
+    joint_posterior: np.ndarray = np.prod(poseriors, axis=0)
+    
+    return posteriors, joint_posterior 
+
+
+posteriors_collection, joint_posterior_collection  = [], []
+
+for alpha_ in alphas:
+    posteriors, joint_posterior = posterior(m_grid, n_trials, prior_, alpha_, likelihood_grid)
+    posteriors_collection.append(posteriors)
+    joint_posterior_collection.append(joint_posterior)
+
+
+# plot the posteriors
+
+fig2, ax2 = plt.subplots(figsize=(8, 6), constrained_layout=True)
+
+image = ax2.imshow(
+    joint_posterior_collection[0],
+    origin="lower",
+    extent=[m_c.min(), m_c.max(), m_q.min(), m_q.max()],
+    aspect="auto",
+    cmap="magma",
+)
+
+ax.set(xlabel=r"$m_c$", ylabel=r"$m_q$", title=r"joint posterior probability")
+fig.colorbar(image, ax=ax, label="Posterior probability")
+plt.savefig('joint_posterior.png')
